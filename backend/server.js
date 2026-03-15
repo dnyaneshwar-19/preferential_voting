@@ -2,6 +2,7 @@ import express from "express";
 import mongoose from "mongoose";
 import cors from "cors";
 import dotenv from "dotenv";
+import resultRoutes from "./routes/resultRoutes.js";
 
 import Election from "./models/Election.js";
 import Ballot from "./models/Ballot.js";
@@ -15,6 +16,7 @@ app.use(cors());
 app.use(express.json());
 
 app.use("/election", electionRoutes);
+app.use("/", resultRoutes);
 
 try {
   await mongoose.connect(process.env.MONGO_URI);

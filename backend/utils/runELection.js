@@ -5,16 +5,18 @@ import Election from "../models/Election.js";
 import Candidate from "../models/Candidate.js";
 
 import { insertDemoBallots } from "./demoBallots.js";
+import parseElectionOutput from "./parseElectionOutput.js";
+
 export async function runElection(electionId) {
   const election = await Election.findById(electionId);
 
   // clear old ballots (for clean demo runs)
   await Ballot.deleteMany({ electionId });
 
-  // insert the 20 demo ballots
+  // insert demo ballots
   await insertDemoBallots(electionId);
 
-  // now read ballots
+  // read ballots
   const ballots = await Ballot.find({ electionId });
 
   const candidateNames = ["A", "B", "C", "D", "E"];
@@ -41,7 +43,14 @@ export async function runElection(electionId) {
         return;
       }
 
-      resolve(stdout);
+      try {
+        // convert C++ output → JSON
+        const result = parseElectionOutput(stdout);
+
+        resolve(JSON.stringify(result, null, 2));
+      } catch (err) {
+        reject(err);
+      }
     });
   });
 }
