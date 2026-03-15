@@ -1,0 +1,9 @@
+@keyframes fillBar {
+  from {
+    width: 0%;
+  }
+}
+
+.animate-fillBar {
+  animation: fillBar 800ms ease-out forwards;
+}
