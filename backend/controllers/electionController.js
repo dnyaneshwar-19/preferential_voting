@@ -1,14 +1,14 @@
-import { runElection } from "../utils/runElection.js";
+import { runElectionFromFile } from "../utils/runElection.js";
 
 export const calculateResult = async (req, res) => {
-  const { electionId } = req.params;
+  const { electionId } = req.params; // (optional, not used now)
 
   try {
-    const output = await runElection(electionId);
+    const result = await runElectionFromFile("./cpp/input.txt");
 
-    res.set("Content-Type", "text/plain");
-    res.send(output);
+    res.json(result); // ✅ send JSON (correct for React)
   } catch (err) {
+    console.error(err);
     res.status(500).json({ error: err.message });
   }
 };

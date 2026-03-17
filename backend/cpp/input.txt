@@ -1,27 +1,52 @@
-5
-20
-A
-B
-C
-D
-E
-A C B D E
-A B D C E
-A D C B E
-B C A D E
-B A C E D
-B D A C E
-C B A E D
-C A B D E
-C D B A E
-C E A B D
-D C B A E
-D C A B E
-D A B C E
-E C B A D
-E B C D A
-E A C D B
-E D C B A
-E C A B D
-E B A C D
-E D B C A
+8
+40
+Jim Dwight Pam Andy Oscar Kelly Kevin Angela
+
+Jim Kelly Pam Andy Oscar Dwight Kevin Angela
+Jim Kelly Pam Andy Oscar Dwight Kevin Angela
+Jim Kelly Pam Andy Oscar Dwight Kevin Angela
+Jim Kelly Pam Andy Oscar Dwight Kevin Angela
+
+Pam Kelly Jim Andy Oscar Dwight Kevin Angela
+Pam Kelly Jim Andy Oscar Dwight Kevin Angela
+Pam Kelly Jim Andy Oscar Dwight Kevin Angela
+Pam Kelly Jim Andy Oscar Dwight Kevin Angela
+
+Andy Kelly Pam Jim Oscar Dwight Kevin Angela
+Andy Kelly Pam Jim Oscar Dwight Kevin Angela
+Andy Kelly Pam Jim Oscar Dwight Kevin Angela
+Andy Kelly Pam Jim Oscar Dwight Kevin Angela
+
+Oscar Kelly Pam Andy Jim Dwight Kevin Angela
+Oscar Kelly Pam Andy Jim Dwight Kevin Angela
+Oscar Kelly Pam Andy Jim Dwight Kevin Angela
+Oscar Kelly Pam Andy Jim Dwight Kevin Angela
+
+Dwight Kelly Pam Andy Oscar Jim Kevin Angela
+Dwight Kelly Pam Andy Oscar Jim Kevin Angela
+Dwight Kelly Pam Andy Oscar Jim Kevin Angela
+Dwight Kelly Pam Andy Oscar Jim Kevin Angela
+
+Kevin Kelly Pam Andy Oscar Dwight Jim Angela
+Kevin Kelly Pam Andy Oscar Dwight Jim Angela
+Kevin Kelly Pam Andy Oscar Dwight Jim Angela
+Kevin Kelly Pam Andy Oscar Dwight Jim Angela
+
+Angela Kelly Pam Andy Oscar Dwight Kevin Jim
+Angela Kelly Pam Andy Oscar Dwight Kevin Jim
+Angela Kelly Pam Andy Oscar Dwight Kevin Jim
+Angela Kelly Pam Andy Oscar Dwight Kevin Jim
+
+Kelly Jim Pam Andy Oscar Dwight Kevin Angela
+Kelly Pam Jim Andy Oscar Dwight Kevin Angela
+Kelly Andy Pam Jim Oscar Dwight Kevin Angela
+Kelly Oscar Pam Andy Jim Dwight Kevin Angela
+Kelly Dwight Oscar Andy Pam Jim Kevin Angela
+Kelly Kevin Dwight Oscar Andy Pam Jim Angela
+Kelly Angela Kevin Dwight Oscar Andy Pam Jim
+Kelly Jim Pam Andy Oscar Dwight Kevin Angela
+
+Kelly Angela Kevin Dwight Oscar Andy Pam Jim
+Kelly Jim Pam Andy Oscar Dwight Kevin Angela
+Angela Kelly Pam Andy Oscar Dwight Kevin Jim
+Angela Kelly Pam Andy Oscar Dwight Kevin Jim

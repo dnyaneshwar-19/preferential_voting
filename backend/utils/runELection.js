@@ -1,53 +1,66 @@
 import fs from "fs";
 import { exec } from "child_process";
-import Ballot from "../models/Ballot.js";
-import Election from "../models/Election.js";
-import Candidate from "../models/Candidate.js";
-
-import { insertDemoBallots } from "./demoBallots.js";
 import parseElectionOutput from "./parseElectionOutput.js";
 
-export async function runElection(electionId) {
-  const election = await Election.findById(electionId);
+export async function runElectionFromFile(filePath) {
+  // 1. Read TXT file
+  const raw = fs.readFileSync(filePath, "utf-8");
 
-  // clear old ballots (for clean demo runs)
-  await Ballot.deleteMany({ electionId });
+  const lines = raw
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
 
-  // insert demo ballots
-  await insertDemoBallots(electionId);
+  // 2. Use pointer (more reliable)
+  let pointer = 0;
 
-  // read ballots
-  const ballots = await Ballot.find({ electionId });
+  const numCandidates = parseInt(lines[pointer++]);
+  const numVoters = parseInt(lines[pointer++]);
 
-  const candidateNames = ["A", "B", "C", "D", "E"];
+  // 3. Candidate parsing (supports inline format)
+  const candidateNames = lines[pointer++].split(/\s+/).filter(Boolean);
 
-  let input = "";
+  const ballots = lines.slice(pointer);
 
-  input += candidateNames.length + "\n";
-  input += ballots.length + "\n";
+  // 4. VALIDATION
+  if (candidateNames.length !== numCandidates) {
+    console.log("Parsed:", candidateNames);
+    console.log("Expected:", numCandidates);
+    throw new Error("Candidate count mismatch");
+  }
 
-  candidateNames.forEach((c) => {
-    input += c + "\n";
+  if (ballots.length !== numVoters) {
+    throw new Error("Voter count mismatch");
+  }
+
+  // 5. Validate ballots
+  ballots.forEach((b, i) => {
+    const prefs = b.split(/\s+/).filter(Boolean);
+
+    if (prefs.length !== numCandidates) {
+      throw new Error(`Ballot ${i + 1} invalid`);
+    }
   });
 
-  ballots.forEach((b) => {
-    input += b.preferences.join(" ") + "\n";
-  });
+  // DEBUG (optional)
+  console.log("Running election with:");
+  console.log("Candidates:", candidateNames);
+  console.log("Voters:", numVoters);
 
-  fs.writeFileSync("./cpp/input.txt", input);
+  // 🚫 IMPORTANT: DO NOT overwrite input.txt anymore
 
+  // 6. Run C++ directly using given file
   return new Promise((resolve, reject) => {
-    exec("cd cpp && pv.exe < input.txt", (error, stdout, stderr) => {
+    exec(`pv.exe < input.txt`, { cwd: "./cpp" }, (error, stdout, stderr) => {
       if (error) {
         reject(error);
         return;
       }
 
       try {
-        // convert C++ output → JSON
         const result = parseElectionOutput(stdout);
-
-        resolve(JSON.stringify(result, null, 2));
+        resolve(result);
+        console.log("RAW OUTPUT:\n", stdout);
       } catch (err) {
         reject(err);
       }

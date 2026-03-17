@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { getCandidateColor } from "../utils/getCandidateColor";
 import VoteBar from "./VoteBar";
 import CandidatePill from "./CandidatePill";
 import { AlertTriangle, UserX, ArrowRightLeft } from "lucide-react";
@@ -10,27 +11,30 @@ export default function RoundCard({ round }) {
 
   if (!round) return null;
 
+  const candidates = Object.keys(round.votes || {});
+  const indexMap = {};
+  candidates.forEach((c, i) => (indexMap[c] = i));
+
   const votes = Object.values(round.votes || {});
-  const maxVotes = votes.length ? Math.max(...votes) : 0;
+  const maxVotes = votes.length ? Math.max(...votes) : 1;
 
   return (
     <div className="bg-white p-6 rounded-xl shadow-md mb-6 border border-gray-200">
-      {/* Round Title */}
       <h2 className="text-xl font-bold mb-4">Round {round.round}</h2>
 
       {/* Vote Bars */}
       {Object.entries(round.votes || {}).map(([c, v]) => (
         <VoteBar
-          key={c}
+          key={c + v}
           candidate={c}
           votes={v}
           maxVotes={maxVotes}
-          color={candidateColors[c]}
+          color={getCandidateColor(c, indexMap)}
         />
       ))}
 
-      {/* Tie Detection */}
-      {round.tie && round.tie.length > 0 && (
+      {/* Tie */}
+      {round.tie?.length > 0 && (
         <div className="mt-6">
           <button
             onClick={() => setShowTie(!showTie)}
@@ -45,7 +49,7 @@ export default function RoundCard({ round }) {
                 <CandidatePill
                   key={c}
                   candidate={c}
-                  color={candidateColors[c]}
+                  color={getCandidateColor(c, indexMap)}
                 />
               ))}
             </div>
@@ -53,8 +57,8 @@ export default function RoundCard({ round }) {
         </div>
       )}
 
-      {/* Tiebreak Results */}
-      {round.tiebreak && round.tiebreak.length > 0 && (
+      {/* Tiebreak */}
+      {round.tiebreak?.length > 0 && (
         <div className="mt-6">
           <button
             onClick={() => setShowTiebreak(!showTiebreak)}
@@ -65,23 +69,21 @@ export default function RoundCard({ round }) {
           {showTiebreak &&
             round.tiebreak.map((tb, i) => {
               const counts = tb.counts || {};
-              const max = Math.max(...Object.values(counts));
+              const max = Math.max(...Object.values(counts), 1);
 
               return (
                 <div key={i} className="mt-4">
-                  {/* Preference Label */}
                   <p className="text-sm text-gray-600 mb-2 font-medium">
                     Tiebreak by {tb.pref} preference
                   </p>
 
-                  {/* Bars */}
                   {Object.entries(counts).map(([candidate, votes]) => (
                     <VoteBar
-                      key={candidate}
+                      key={candidate + votes}
                       candidate={candidate}
                       votes={votes}
                       maxVotes={max}
-                      color={candidateColors[candidate]}
+                      color={getCandidateColor(candidate, indexMap)}
                     />
                   ))}
                 </div>
@@ -90,7 +92,7 @@ export default function RoundCard({ round }) {
         </div>
       )}
 
-      {/* Eliminated Candidate */}
+      {/* Eliminated */}
       {round.eliminated && (
         <div className="mt-6 text-red-600 flex items-center gap-2 font-semibold">
           <UserX size={18} />
@@ -98,7 +100,7 @@ export default function RoundCard({ round }) {
         </div>
       )}
 
-      {/* Vote Redistribution */}
+      {/* Redistribution */}
       {round.redistribution && (
         <div className="mt-6">
           <button
@@ -127,7 +129,9 @@ export default function RoundCard({ round }) {
 
                     <span
                       className="px-2 py-1 rounded-full text-white text-xs"
-                      style={{ backgroundColor: candidateColors[candidate] }}>
+                      style={{
+                        backgroundColor: getCandidateColor(candidate, indexMap),
+                      }}>
                       {candidate}
                     </span>
 
@@ -144,11 +148,3 @@ export default function RoundCard({ round }) {
     </div>
   );
 }
-
-const candidateColors = {
-  A: "#3B82F6",
-  B: "#A855F7",
-  C: "#10B981",
-  D: "#F97316",
-  E: "#EC4899",
-};
