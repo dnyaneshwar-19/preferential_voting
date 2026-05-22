@@ -30,10 +30,12 @@ export default function ResultPage() {
     return <p className="text-center text-gray-500">Loading...</p>;
   }
 
-  const lastRound = result.rounds[result.rounds.length - 1];
+  const lastRound = result?.rounds?.[result.rounds.length - 1];
   const winner = lastRound?.winner;
   const winnerVotes = lastRound?.votes?.[winner];
-
+  if (!result.rounds || result.rounds.length === 0) {
+    return <p className="text-center">No results available</p>;
+  }
   return (
     <div className="max-w-4xl mx-auto p-6">
       {/* INITIAL SCREEN */}

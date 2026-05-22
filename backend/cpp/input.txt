@@ -2,51 +2,46 @@
 40
 Jim Dwight Pam Andy Oscar Kelly Kevin Angela
 
-Jim Kelly Pam Andy Oscar Dwight Kevin Angela
-Jim Kelly Pam Andy Oscar Dwight Kevin Angela
-Jim Kelly Pam Andy Oscar Dwight Kevin Angela
-Jim Kelly Pam Andy Oscar Dwight Kevin Angela
+Jim Pam Dwight Kelly Oscar Andy Kevin Angela
+Jim Dwight Pam Andy Oscar Kelly Kevin Angela
+Pam Jim Kelly Dwight Andy Oscar Angela Kevin
+Dwight Jim Oscar Pam Kelly Andy Kevin Angela
+Kelly Pam Jim Andy Dwight Oscar Kevin Angela
+Andy Oscar Pam Jim Dwight Kelly Angela Kevin
+Oscar Dwight Jim Pam Andy Kelly Kevin Angela
+Kevin Jim Pam Dwight Oscar Andy Kelly Angela
+Angela Kelly Dwight Pam Jim Andy Oscar Kevin
+Jim Kelly Pam Dwight Andy Oscar Kevin Angela
+Pam Dwight Jim Kelly Oscar Andy Kevin Angela
 
-Pam Kelly Jim Andy Oscar Dwight Kevin Angela
-Pam Kelly Jim Andy Oscar Dwight Kevin Angela
-Pam Kelly Jim Andy Oscar Dwight Kevin Angela
-Pam Kelly Jim Andy Oscar Dwight Kevin Angela
+Dwight Pam Jim Oscar Kelly Andy Kevin Angela
+Kelly Jim Dwight Pam Oscar Andy Angela Kevin
+Andy Pam Kelly Jim Dwight Oscar Kevin Angela
+Oscar Jim Dwight Pam Kelly Andy Kevin Angela
+Kevin Dwight Pam Jim Oscar Andy Kelly Angela
+Angela Pam Kelly Dwight Jim Andy Oscar Kevin
+Jim Oscar Pam Dwight Kelly Andy Kevin Angela
+Pam Jim Dwight Oscar Kelly Andy Angela Kevin
+Dwight Kelly Pam Jim Oscar Andy Kevin Angela
+Kelly Dwight Jim Pam Oscar Andy Angela Kevin
 
-Andy Kelly Pam Jim Oscar Dwight Kevin Angela
-Andy Kelly Pam Jim Oscar Dwight Kevin Angela
-Andy Kelly Pam Jim Oscar Dwight Kevin Angela
-Andy Kelly Pam Jim Oscar Dwight Kevin Angela
+Andy Jim Pam Kelly Dwight Oscar Kevin Angela
+Oscar Pam Jim Dwight Kelly Andy Kevin Angela
+Kevin Kelly Dwight Pam Jim Andy Oscar Angela
+Angela Dwight Pam Jim Kelly Andy Oscar Kevin
+Jim Pam Kelly Dwight Oscar Andy Kevin Angela
+Pam Kelly Dwight Jim Oscar Andy Kevin Angela
+Dwight Jim Pam Kelly Oscar Andy Kevin Angela
+Kelly Pam Jim Dwight Oscar Andy Angela Kevin
+Andy Dwight Pam Jim Kelly Oscar Kevin Angela
+Oscar Kelly Pam Jim Dwight Andy Kevin Angela
 
-Oscar Kelly Pam Andy Jim Dwight Kevin Angela
-Oscar Kelly Pam Andy Jim Dwight Kevin Angela
-Oscar Kelly Pam Andy Jim Dwight Kevin Angela
-Oscar Kelly Pam Andy Jim Dwight Kevin Angela
-
-Dwight Kelly Pam Andy Oscar Jim Kevin Angela
-Dwight Kelly Pam Andy Oscar Jim Kevin Angela
-Dwight Kelly Pam Andy Oscar Jim Kevin Angela
-Dwight Kelly Pam Andy Oscar Jim Kevin Angela
-
-Kevin Kelly Pam Andy Oscar Dwight Jim Angela
-Kevin Kelly Pam Andy Oscar Dwight Jim Angela
-Kevin Kelly Pam Andy Oscar Dwight Jim Angela
-Kevin Kelly Pam Andy Oscar Dwight Jim Angela
-
-Angela Kelly Pam Andy Oscar Dwight Kevin Jim
-Angela Kelly Pam Andy Oscar Dwight Kevin Jim
-Angela Kelly Pam Andy Oscar Dwight Kevin Jim
-Angela Kelly Pam Andy Oscar Dwight Kevin Jim
-
-Kelly Jim Pam Andy Oscar Dwight Kevin Angela
-Kelly Pam Jim Andy Oscar Dwight Kevin Angela
-Kelly Andy Pam Jim Oscar Dwight Kevin Angela
-Kelly Oscar Pam Andy Jim Dwight Kevin Angela
-Kelly Dwight Oscar Andy Pam Jim Kevin Angela
-Kelly Kevin Dwight Oscar Andy Pam Jim Angela
-Kelly Angela Kevin Dwight Oscar Andy Pam Jim
-Kelly Jim Pam Andy Oscar Dwight Kevin Angela
-
-Kelly Angela Kevin Dwight Oscar Andy Pam Jim
-Kelly Jim Pam Andy Oscar Dwight Kevin Angela
-Angela Kelly Pam Andy Oscar Dwight Kevin Jim
-Angela Kelly Pam Andy Oscar Dwight Kevin Jim
+Kevin Pam Jim Dwight Kelly Andy Oscar Angela
+Angela Jim Dwight Pam Kelly Andy Oscar Kevin
+Jim Dwight Kelly Pam Oscar Andy Kevin Angela
+Pam Jim Dwight Kelly Oscar Andy Kevin Angela
+Kelly Jim Pam Dwight Oscar Andy Kevin Angela
+Andy Kelly Pam Jim Dwight Oscar Kevin Angela
+Oscar Andy Pam Jim Dwight Kelly Kevin Angela
+Kevin Oscar Pam Jim Dwight Kelly Angela Kevin
+Angela Kevin Pam Jim Dwight Kelly Oscar Andy
