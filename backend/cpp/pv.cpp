@@ -123,74 +123,58 @@ int main() {
         }
 
         int eliminateIndex = lowest[0];
-// -----------------------------
-// TIE BREAK VISUALIZATION
-// -----------------------------
+        // -----------------------------
+        // TIE BREAK (All ballots: highest-ranked candidate among tied set)
+        // -----------------------------
+        if (lowest.size() > 1) {
+            cout << "\nTIE BETWEEN: ";
+            for (int idx : lowest)
+                cout << candidates[idx].name << " ";
+            cout << endl;
 
-if (lowest.size() > 1) {
+            vector<int> tied = lowest;
+            int pass = 1;
 
-    cout << "\nTIE BETWEEN: ";
+            while (tied.size() > 1) {
+                vector<int> support(numCandidates, 0);
 
-    for (int idx : lowest)
-        cout << candidates[idx].name << " ";
-
-    cout << endl;
-
-    vector<int> tied = lowest;
-
-    for (int prefLevel = 1;
-         prefLevel < numCandidates && tied.size() > 1;
-         prefLevel++) {
-
-        vector<int> support(numCandidates, 0);
-
-        // check ballots belonging to ANY tied candidate
-        for (int i = 0; i < numVoters; i++) {
-
-            int owner = ballotOwner[i];
-
-            // only consider ballots owned by tied candidates
-           if (find(tied.begin(), tied.end(), owner) != tied.end()) {
-
-                int pref = ballots[i][prefLevel];
-
-                if (find(tied.begin(), tied.end(), pref) != tied.end()) {
-
-                    support[pref]++;
+                for (int i = 0; i < numVoters; i++) {
+                    for (int rank = 0; rank < numCandidates; rank++) {
+                        int cand = ballots[i][rank];
+                        if (cand >= 0 &&
+                            !candidates[cand].eliminated &&
+                            find(tied.begin(), tied.end(), cand) != tied.end()) {
+                            support[cand]++;
+                            break;
+                        }
+                    }
                 }
+
+                cout << "\nTIEBREAK PREF " << (pass + 1) << endl;
+                for (int cand : tied) {
+                    cout << candidates[cand].name << " : " << support[cand] << endl;
+                }
+
+                int minSupport = INT_MAX;
+                for (int cand : tied)
+                    minSupport = min(minSupport, support[cand]);
+
+                vector<int> nextTied;
+                for (int cand : tied)
+                    if (support[cand] == minSupport)
+                        nextTied.push_back(cand);
+
+                if (nextTied.size() == 1 || nextTied.size() == tied.size()) {
+                    tied = nextTied;
+                    break;
+                }
+
+                tied = nextTied;
+                pass++;
             }
+
+            eliminateIndex = tied.back();
         }
-
-        cout << "\nTIEBREAK PREF " << prefLevel + 1 << endl;
-
-        for (int cand : tied) {
-
-            cout << candidates[cand].name
-                 << " : "
-                 << support[cand]
-                 << endl;
-        }
-
-        int minSupport = INT_MAX;
-
-        for (int cand : tied)
-            minSupport = min(minSupport, support[cand]);
-
-        vector<int> nextTied;
-
-        for (int cand : tied)
-            if (support[cand] == minSupport)
-                nextTied.push_back(cand);
-        // stop if tie resolved
-        if (nextTied.size() == 1) {
-            tied = nextTied;
-            break;
-        }
-        tied = nextTied;
-    }
-
-    eliminateIndex = tied.back();
-}
 
         // -----------------------------
         // REDISTRIBUTION VISUALIZATION

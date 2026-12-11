@@ -17,6 +17,14 @@ const resultSchema = new mongoose.Schema(
       ref: "Candidate",
       default: null,
     },
+    isTie: {
+      type: Boolean,
+      default: false,
+    },
+    tiedCandidates: {
+      type: [String],
+      default: [],
+    },
     totalBallots: {
       type: Number,
       default: 0,

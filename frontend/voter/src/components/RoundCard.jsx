@@ -4,23 +4,39 @@ import VoteBar from "./VoteBar";
 import CandidatePill from "./CandidatePill";
 import { AlertTriangle, UserX, ArrowRightLeft } from "lucide-react";
 
-export default function RoundCard({ round }) {
+import { getAssetUrl } from "../api/voterApi";
+
+export default function RoundCard({ round, candidates = [] }) {
   const [showTie, setShowTie] = useState(false);
   const [showTiebreak, setShowTiebreak] = useState(false);
   const [showRedistribution, setShowRedistribution] = useState(false);
 
   if (!round) return null;
 
-  const candidates = Object.keys(round.votes || {});
+  const candidateList = Object.keys(round.votes || {});
   const indexMap = {};
-  candidates.forEach((c, i) => (indexMap[c] = i));
+  candidateList.forEach((c, i) => (indexMap[c] = i));
+
+  const photoMap = {};
+  candidates.forEach((c) => {
+    if (c?.name && c?.photo) {
+      photoMap[c.name] = getAssetUrl(c.photo);
+    }
+  });
 
   const votes = Object.values(round.votes || {});
   const maxVotes = votes.length ? Math.max(...votes) : 1;
 
   return (
     <div className="bg-white p-6 rounded-xl shadow-md mb-6 border border-gray-200">
-      <h2 className="text-xl font-bold mb-4">Round {round.round}</h2>
+      <div className="flex items-center justify-between mb-4">
+        <h2 className="text-xl font-bold">Round {round.round}</h2>
+        {round.winner && (
+          <span className="px-3 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-700">
+            Winner Declared
+          </span>
+        )}
+      </div>
 
       {/* Vote Bars */}
       {Object.entries(round.votes || {}).map(([c, v]) => (
@@ -30,6 +46,8 @@ export default function RoundCard({ round }) {
           votes={v}
           maxVotes={maxVotes}
           color={getCandidateColor(c, indexMap)}
+          eliminated={round.eliminated === c}
+          photoUrl={photoMap[c]}
         />
       ))}
 

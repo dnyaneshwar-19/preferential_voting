@@ -1,43 +1,52 @@
+import Candidate from "../models/Candidate.js";
 import Result from "../models/Result.js";
+import Round from "../models/Round.js";
+import { findElectionOrFail } from "../utils/electionHelpers.js";
 
 export const getResult = async (req, res) => {
   try {
-    const { id } = req.params;
+    const election = await findElectionOrFail(req.params.id, res);
+    if (!election) return;
 
-    // 🔍 Check if result already exists
-    let result = await Result.findOne({ electionId: id });
+    const [result, roundDocs, candidates] = await Promise.all([
+      Result.findOne({ electionId: election._id }).lean(),
+      Round.find({ electionId: election._id }).sort({ roundNumber: 1 }).lean(),
+      Candidate.find({ electionId: election._id }).sort({ createdAt: 1 }).lean(),
+    ]);
 
-    // ❌ If not found → TEMP MOCK (later replace with C++)
     if (!result) {
-      result = {
-        electionId: id,
-        rounds: [
-          {
-            round: 1,
-            winner: null,
-            votes: {
-              Pam: 40,
-              Jim: 30,
-              Dwight: 20,
-            },
-          },
-          {
-            round: 2,
-            winner: "Pam",
-            votes: {
-              Pam: 60,
-              Jim: 40,
-            },
-          },
-        ],
-      };
+      return res.status(404).json({
+        error: "Result has not been calculated yet for this election",
+      });
     }
 
-    // ✅ Always send result
-    res.json(result);
-  } catch (error) {
-    res.status(500).json({
-      error: error.message,
+    const rounds = roundDocs.map((r) => ({
+      round: r.roundNumber,
+      roundNumber: r.roundNumber,
+      votes: r.votes || {},
+      tie: r.tie || [],
+      tiebreak: r.tiebreak || [],
+      redistribution: r.redistribution || null,
+      eliminated: r.eliminated || null,
+      winner: r.winner || null,
+    }));
+
+    res.json({
+      electionId: election._id,
+      title: election.title,
+      mode: election.mode,
+      status: election.status,
+      winner: result.winner,
+      winnerCandidateId: result.winnerCandidateId,
+      isTie: Boolean(result.isTie),
+      tiedCandidates: result.tiedCandidates || [],
+      totalBallots: result.totalBallots,
+      totalRounds: result.totalRounds,
+      candidates,
+      rounds,
     });
+  } catch (error) {
+    console.error("getResult error:", error);
+    res.status(500).json({ error: error.message });
   }
 };

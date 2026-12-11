@@ -1,73 +1,94 @@
 import Header from "../components/Header";
 import { useState } from "react";
-import { saveElection } from "../utils/storage";
 import { useNavigate } from "react-router-dom";
+import { addCandidate, createElection } from "../api/electionApi";
+
+const emptyCandidate = () => ({
+  name: "",
+  party: "",
+  logo: null,
+  photo: null,
+  logoFile: null,
+  photoFile: null,
+});
 
 export default function CreateElection() {
-  const [mode, setMode] = useState("real");
+  const [mode, setMode] = useState("REAL");
   const [candidates, setCandidates] = useState([
-    { name: "", party: "", logo: null, photo: null },
+    emptyCandidate(),
+    emptyCandidate(),
   ]);
   const navigate = useNavigate();
   const [name, setName] = useState("");
   const [voters, setVoters] = useState("");
-  // ➕ Add Candidate
-  const addCandidate = () => {
-    setCandidates([
-      ...candidates,
-      { name: "", party: "", logo: null, photo: null },
-    ]);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+
+  // Add Candidate
+  const addCandidateRow = () => {
+    setCandidates([...candidates, emptyCandidate()]);
   };
 
-  // ❌ Remove Candidate
+  // Remove Candidate
   const removeCandidate = (index) => {
     if (candidates.length === 1) return;
-    const updated = candidates.filter((_, i) => i !== index);
-    setCandidates(updated);
+    setCandidates(candidates.filter((_, i) => i !== index));
   };
 
-  // ✏️ Update Candidate Fields
+  // Update Candidate Fields
   const updateCandidate = (index, field, value) => {
     const updated = [...candidates];
     updated[index][field] = value;
     setCandidates(updated);
   };
 
-  // 🖼 Image Upload Preview
+  // Image Upload Preview + retain File for multipart upload
   const handleImageUpload = (index, field, file) => {
     if (!file) return;
     const updated = [...candidates];
     updated[index][field] = URL.createObjectURL(file);
+    updated[index][`${field}File`] = file;
     setCandidates(updated);
   };
 
-  // ✅ Submit Handler
-  const handleSubmit = () => {
-    if (!name) {
-      alert("Election name is required");
-      return;
-    }
-    if (!candidates[0].name) {
-      alert("At least one candidate is required");
+  // Submit Handler
+  const handleSubmit = async () => {
+    setError("");
+    if (!name.trim()) {
+      setError("Election name is required");
       return;
     }
 
-    const newElection = {
-      id: Date.now().toString(),
-      name, // (we'll fix input later)
-      mode,
-      status: "not_started",
-      votersCompleted: 0,
-      numberOfVoters: Number(voters),
-      createdAt: new Date().toISOString(),
-      candidates,
-    };
+    const maxVoters = Number(voters);
+    if (!Number.isInteger(maxVoters) || maxVoters < 1) {
+      setError("Number of voters must be a positive integer");
+      return;
+    }
 
-    saveElection(newElection);
+    const validCandidates = candidates.filter((c) => c.name.trim());
+    if (validCandidates.length < 2) {
+      setError("At least 2 named candidates are required");
+      return;
+    }
 
-    alert("Election Created ✅");
+    setSubmitting(true);
+    try {
+      const created = await createElection({
+        title: name.trim(),
+        mode,
+        maxVoters,
+      });
 
-    navigate("/"); // go back to dashboard
+      for (const candidate of validCandidates) {
+        await addCandidate(created._id, candidate);
+      }
+
+      navigate(`/election/${created._id}`);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -83,6 +104,12 @@ export default function CreateElection() {
 
         {/* FORM */}
         <div className="bg-white mt-6 p-6 rounded-2xl shadow-sm space-y-6">
+          {error && (
+            <div className="p-3 rounded-xl bg-red-50 text-red-600 text-sm">
+              {error}
+            </div>
+          )}
+
           {/* Election Name */}
           <div>
             <label className="text-sm font-medium">Election Name</label>
@@ -102,9 +129,9 @@ export default function CreateElection() {
             <div className="flex gap-4 mt-2">
               <button
                 type="button"
-                onClick={() => setMode("real")}
+                onClick={() => setMode("REAL")}
                 className={`flex-1 p-4 rounded-xl border ${
-                  mode === "real" ? "border-indigo-600 bg-indigo-50" : ""
+                  mode === "REAL" ? "border-indigo-600 bg-indigo-50" : ""
                 }`}>
                 <p className="font-medium">Real</p>
                 <p className="text-xs text-gray-500">Live voting</p>
@@ -112,9 +139,9 @@ export default function CreateElection() {
 
               <button
                 type="button"
-                onClick={() => setMode("demo")}
+                onClick={() => setMode("DEMO")}
                 className={`flex-1 p-4 rounded-xl border ${
-                  mode === "demo" ? "border-indigo-600 bg-indigo-50" : ""
+                  mode === "DEMO" ? "border-indigo-600 bg-indigo-50" : ""
                 }`}>
                 <p className="font-medium">Demo</p>
                 <p className="text-xs text-gray-500">Simulated voting</p>
@@ -127,6 +154,7 @@ export default function CreateElection() {
             <label className="text-sm font-medium">Number of Voters</label>
             <input
               type="number"
+              min="1"
               value={voters}
               onChange={(e) => setVoters(e.target.value)}
               placeholder="Enter number of voters"
@@ -145,6 +173,7 @@ export default function CreateElection() {
                 {/* REMOVE BUTTON */}
                 {candidates.length > 1 && (
                   <button
+                    type="button"
                     onClick={() => removeCandidate(i)}
                     className="absolute top-2 right-2 text-red-500 text-sm">
                     ✕
@@ -172,12 +201,13 @@ export default function CreateElection() {
                   {/* LOGO */}
                   <label className="flex-1 border-dashed border p-4 text-center text-sm text-gray-400 rounded-xl cursor-pointer">
                     {c.logo ? (
-                      <img src={c.logo} className="h-16 mx-auto" />
+                      <img src={c.logo} alt="logo" className="h-16 mx-auto" />
                     ) : (
                       "Upload Logo"
                     )}
                     <input
                       type="file"
+                      accept="image/*"
                       className="hidden"
                       onChange={(e) =>
                         handleImageUpload(i, "logo", e.target.files[0])
@@ -190,13 +220,15 @@ export default function CreateElection() {
                     {c.photo ? (
                       <img
                         src={c.photo}
-                        className="h-16 mx-auto rounded-full"
+                        alt="photo"
+                        className="h-16 mx-auto rounded-full object-cover"
                       />
                     ) : (
                       "Upload Photo"
                     )}
                     <input
                       type="file"
+                      accept="image/*"
                       className="hidden"
                       onChange={(e) =>
                         handleImageUpload(i, "photo", e.target.files[0])
@@ -209,7 +241,8 @@ export default function CreateElection() {
 
             {/* ADD BUTTON */}
             <button
-              onClick={addCandidate}
+              type="button"
+              onClick={addCandidateRow}
               className="w-full mt-3 border-dashed border py-2 rounded-xl hover:bg-gray-50">
               + Add Candidate
             </button>
@@ -217,11 +250,18 @@ export default function CreateElection() {
 
           {/* ACTION BUTTONS */}
           <div className="flex justify-end gap-3">
-            <button className="px-4 py-2 border rounded-xl">Cancel</button>
             <button
+              type="button"
+              onClick={() => navigate("/")}
+              className="px-4 py-2 border rounded-xl">
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={submitting}
               onClick={handleSubmit}
-              className="px-4 py-2 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700">
-              Create Election
+              className="px-4 py-2 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 disabled:opacity-50">
+              {submitting ? "Creating..." : "Create Election"}
             </button>
           </div>
         </div>
