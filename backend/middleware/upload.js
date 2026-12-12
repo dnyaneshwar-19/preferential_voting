@@ -23,19 +23,29 @@ const storage = multer.diskStorage({
   },
 });
 
+const ALLOWED_IMAGE_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
+
 const fileFilter = (_req, file, cb) => {
-  if (file.mimetype && file.mimetype.startsWith("image/")) {
+  if (file.mimetype && ALLOWED_IMAGE_TYPES.has(file.mimetype)) {
     cb(null, true);
   } else {
-    cb(new Error("Only image files are allowed for candidate photo/logo"));
+    cb(new Error("Only JPEG, PNG, and WebP images are allowed"));
   }
 };
 
-export const uploadCandidateAssets = multer({
+const baseUpload = multer({
   storage,
   fileFilter,
   limits: { fileSize: 5 * 1024 * 1024 },
-}).fields([
+});
+
+export const uploadCandidateAssets = baseUpload.fields([
   { name: "photo", maxCount: 1 },
   { name: "logo", maxCount: 1 },
 ]);
+
+export const uploadVoterPhoto = baseUpload.single("photo");

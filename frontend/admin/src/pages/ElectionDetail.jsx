@@ -8,14 +8,20 @@ import {
   Copy,
   Play,
   StopCircle,
+  Trash2,
   Users,
+  X,
 } from "lucide-react";
 import {
+  approveAllVoters,
+  approveVoter,
   calculateResult,
+  deleteElection,
   getAssetUrl,
   getElectionDetail,
   getResult,
   getVoters,
+  rejectVoter,
   startElection,
   stopElection,
   uploadDemoBallots,
@@ -28,8 +34,8 @@ const STATUS_LABELS = {
   ENDED: "Ended",
 };
 
-const VOTER_ORIGIN =
-  import.meta.env.VITE_VOTER_URL || "http://localhost:3000";
+const PUBLIC_ORIGIN =
+  import.meta.env.VITE_VOTER_URL || window.location.origin;
 
 export default function ElectionDetail() {
   const { id } = useParams();
@@ -44,6 +50,11 @@ export default function ElectionDetail() {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
   const [feedback, setFeedback] = useState("");
+
+  // Delete confirmation modal
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleteError, setDeleteError] = useState("");
 
   // Mode-specific inputs
   const [voterIdsText, setVoterIdsText] = useState("");
@@ -81,6 +92,13 @@ export default function ElectionDetail() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // Auto-refresh pending approvals & turnout while election is ACTIVE
+  useEffect(() => {
+    if (detail?.election?.status !== "ACTIVE") return;
+    const timer = setInterval(load, 5000);
+    return () => clearInterval(timer);
+  }, [detail?.election?.status, load]);
 
   if (loading) return <div className="p-6">Loading...</div>;
   if (!detail) {
@@ -184,11 +202,69 @@ export default function ElectionDetail() {
     }
   };
 
-  const votingUrl = election.votingToken
-    ? `${VOTER_ORIGIN}/vote/${id}?token=${election.votingToken}`
-    : `${VOTER_ORIGIN}/vote/${id}`;
+  const handleApproveAll = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const res = await approveAllVoters(id);
+      setFeedback(`Approved ${res.approvedCount} pending voters.`);
+      await load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
 
-  const resultUrl = `${VOTER_ORIGIN}/result/${id}`;
+  const handleApproveVoter = async (voterId) => {
+    setBusy(true);
+    setError("");
+    try {
+      await approveVoter(id, voterId);
+      setFeedback(`Approved voter ${voterId}.`);
+      await load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRejectVoter = async (voterId) => {
+    setBusy(true);
+    setError("");
+    try {
+      await rejectVoter(id, voterId);
+      setFeedback(`Rejected voter ${voterId}.`);
+      await load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleConfirmDelete = async (e) => {
+    e.preventDefault();
+    setDeleteError("");
+    setBusy(true);
+    try {
+      await deleteElection(id, deletePassword);
+      navigate("/");
+    } catch (err) {
+      setDeleteError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const registerUrl = `${PUBLIC_ORIGIN}/register/${id}`;
+
+  const votingUrl = election.votingToken
+    ? `${PUBLIC_ORIGIN}/vote/${id}?token=${election.votingToken}`
+    : `${PUBLIC_ORIGIN}/vote/${id}`;
+
+  const resultUrl = `${PUBLIC_ORIGIN}/result/${id}`;
 
   const handleCopyVotingUrl = async () => {
     try {
@@ -210,6 +286,54 @@ export default function ElectionDetail() {
   return (
     <div className="min-h-screen bg-gray-50 pb-10">
       <Header />
+      {showDeleteModal && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
+          <form
+            onSubmit={handleConfirmDelete}
+            className="bg-white p-6 rounded-2xl w-full max-w-md shadow-lg">
+            <h2 className="text-lg font-semibold text-red-600">
+              Delete Election
+            </h2>
+            <p className="text-xs text-gray-600 mt-1">
+              This permanently deletes <b>{election.title}</b> and all its
+              candidates, voters, ballots, and results. Enter your admin
+              password to confirm:
+            </p>
+            <input
+              type="password"
+              required
+              value={deletePassword}
+              onChange={(e) => setDeletePassword(e.target.value)}
+              placeholder="Enter admin password"
+              className="w-full mt-4 border rounded-xl p-2.5 text-sm"
+            />
+            {deleteError && (
+              <div className="mt-3 p-2.5 rounded-xl bg-red-50 text-red-600 text-xs">
+                {deleteError}
+              </div>
+            )}
+            <div className="flex gap-2 mt-5">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setShowDeleteModal(false);
+                  setDeletePassword("");
+                  setDeleteError("");
+                }}
+                className="flex-1 border py-2 rounded-xl text-sm">
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busy}
+                className="flex-1 bg-red-600 text-white py-2 rounded-xl text-sm font-medium hover:bg-red-700 disabled:opacity-50">
+                {busy ? "Deleting..." : "Confirm Delete"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
       {showResult && result && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
           <div className="bg-white p-6 rounded-2xl w-96 shadow-lg text-center">
@@ -261,12 +385,21 @@ export default function ElectionDetail() {
       )}
 
       <div className="p-6 max-w-4xl mx-auto">
-        {/* BACK */}
-        <button
-          onClick={() => navigate("/")}
-          className="text-sm text-gray-600 hover:text-gray-900 mb-4 font-medium">
-          ← Back to Elections
-        </button>
+        {/* BACK + DELETE */}
+        <div className="flex justify-between items-center mb-4">
+          <button
+            onClick={() => navigate("/")}
+            className="text-sm text-gray-600 hover:text-gray-900 font-medium">
+            ← Back to Elections
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowDeleteModal(true)}
+            className="text-xs px-3 py-1.5 rounded-xl border border-red-200 text-red-600 hover:bg-red-50 flex items-center gap-1.5">
+            <Trash2 size={14} />
+            Delete Election
+          </button>
+        </div>
 
         {/* TITLE + STATUS */}
         <div className="flex items-center gap-3 flex-wrap">
@@ -349,25 +482,49 @@ export default function ElectionDetail() {
             <span>{controlHint}</span>
           </div>
 
-          {election.mode === "REAL" && election.status === "ACTIVE" && (
-            <div className="mt-4 pt-4 border-t">
-              <div className="text-sm font-medium text-gray-700">
-                Voter Link
+          {election.mode === "REAL" && (
+            <div className="mt-4 pt-4 border-t space-y-3">
+              <div>
+                <div className="text-sm font-medium text-gray-700">
+                  Voter Self-Registration Link
+                </div>
+                <div className="flex gap-2 mt-1.5">
+                  <input
+                    readOnly
+                    value={registerUrl}
+                    className="flex-1 border p-2 rounded-lg text-sm bg-gray-50"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => navigator.clipboard.writeText(registerUrl)}
+                    className="px-3 py-2 border rounded-lg text-sm flex items-center gap-1.5 hover:bg-gray-50">
+                    <Copy size={15} />
+                    Copy
+                  </button>
+                </div>
               </div>
-              <div className="flex gap-2 mt-2">
-                <input
-                  readOnly
-                  value={votingUrl}
-                  className="flex-1 border p-2 rounded-lg text-sm bg-gray-50"
-                />
-                <button
-                  type="button"
-                  onClick={handleCopyVotingUrl}
-                  className="px-3 py-2 border rounded-lg text-sm flex items-center gap-1.5 hover:bg-gray-50">
-                  {copied ? <Check size={15} /> : <Copy size={15} />}
-                  {copied ? "Copied" : "Copy"}
-                </button>
-              </div>
+
+              {election.status === "ACTIVE" && (
+                <div>
+                  <div className="text-sm font-medium text-gray-700">
+                    Voter Link
+                  </div>
+                  <div className="flex gap-2 mt-1.5">
+                    <input
+                      readOnly
+                      value={votingUrl}
+                      className="flex-1 border p-2 rounded-lg text-sm bg-gray-50"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleCopyVotingUrl}
+                      className="px-3 py-2 border rounded-lg text-sm flex items-center gap-1.5 hover:bg-gray-50">
+                      {copied ? <Check size={15} /> : <Copy size={15} />}
+                      {copied ? "Copied" : "Copy"}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -395,50 +552,144 @@ export default function ElectionDetail() {
 
         {/* MODE-SPECIFIC DATA INPUT (REAL VOTERS vs DEMO BALLOTS) */}
         {election.mode === "REAL" ? (
-          <div className="bg-white mt-6 p-6 rounded-2xl border shadow-sm">
-            <h2 className="font-medium mb-2">
-              Allowed Voter IDs ({stats.votersRegistered} / {stats.maxVoters})
-            </h2>
-            <p className="text-xs text-gray-500 mb-3">
-              Enter allowed Voter IDs separated by new lines, commas, or spaces.
-            </p>
-            <textarea
-              rows={3}
-              disabled={election.status === "ENDED"}
-              value={voterIdsText}
-              onChange={(e) => setVoterIdsText(e.target.value)}
-              placeholder={"V101\nV102\nV103"}
-              className="w-full border rounded-xl p-3 text-sm"
-            />
-            <button
-              type="button"
-              disabled={busy || election.status === "ENDED"}
-              onClick={handleUploadVoters}
-              className="mt-3 px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm hover:bg-indigo-700 disabled:bg-gray-300">
-              Add Voter IDs
-            </button>
+          <div className="bg-white mt-6 p-6 rounded-2xl border shadow-sm space-y-5">
+            <div>
+              <h2 className="font-medium mb-1">
+                Allowed Voters ({stats.votersRegistered} / {stats.maxVoters})
+              </h2>
+              <p className="text-xs text-gray-500 mb-2">
+                Paste one voter per line (comma or tab-separated):{" "}
+                <code className="bg-gray-100 px-1.5 py-0.5 rounded">
+                  voterId, name, dob, photo, password
+                  {(election.requiredVoterFields || []).length > 0
+                    ? `, ${election.requiredVoterFields.join(", ")}`
+                    : ""}
+                </code>
+              </p>
+              <textarea
+                rows={4}
+                disabled={election.status === "ENDED"}
+                value={voterIdsText}
+                onChange={(e) => setVoterIdsText(e.target.value)}
+                placeholder={`V101, Alice Smith, 2002-05-14, https://example.com/a.jpg, pass123${
+                  (election.requiredVoterFields || []).length > 0
+                    ? `, ${election.requiredVoterFields.map((f) => `<${f}>`).join(", ")}`
+                    : ""
+                }`}
+                className="w-full border rounded-xl p-3 text-sm font-mono"
+              />
+              <button
+                type="button"
+                disabled={busy || election.status === "ENDED"}
+                onClick={handleUploadVoters}
+                className="mt-3 px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm hover:bg-indigo-700 disabled:bg-gray-300">
+                Upload Voters
+              </button>
+            </div>
+
+            {/* PENDING ADMIN APPROVAL QUEUE */}
+            {voterRegistry?.voters?.some(
+              (v) => v.verificationStatus === "PENDING_APPROVAL",
+            ) && (
+              <div className="pt-4 border-t">
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="text-sm font-semibold text-amber-700">
+                    Pending Verification Requests (
+                    {voterRegistry.pendingApprovalCount})
+                  </h3>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={handleApproveAll}
+                    className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-medium hover:bg-emerald-700 flex items-center gap-1">
+                    <Check size={14} /> Approve All
+                  </button>
+                </div>
+                <div className="space-y-2.5">
+                  {voterRegistry.voters
+                    .filter((v) => v.verificationStatus === "PENDING_APPROVAL")
+                    .map((v) => (
+                      <div
+                        key={v._id}
+                        className="flex items-center justify-between flex-wrap gap-3 border border-amber-200 bg-amber-50/50 rounded-xl p-3">
+                        <div className="flex items-center gap-3">
+                          <img
+                            src={getAssetUrl(v.photo)}
+                            alt={v.name}
+                            className="w-10 h-10 rounded-full object-cover border"
+                          />
+                          <div className="text-xs">
+                            <p className="font-semibold text-gray-900">
+                              {v.name}{" "}
+                              <span className="font-mono text-gray-500">
+                                ({v.voterId})
+                              </span>
+                            </p>
+                            <p className="text-gray-600">
+                              DOB: {v.dob}
+                              {Object.entries(v.customFields || {}).map(
+                                ([k, val]) => ` • ${k}: ${val}`,
+                              )}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleApproveVoter(v.voterId)}
+                            className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-medium hover:bg-emerald-700 flex items-center gap-1">
+                            <Check size={14} /> Approve
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleRejectVoter(v.voterId)}
+                            className="px-3 py-1.5 bg-red-600 text-white rounded-lg text-xs font-medium hover:bg-red-700 flex items-center gap-1">
+                            <X size={14} /> Reject
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            )}
 
             {voterRegistry?.voters?.length > 0 && (
-              <div className="mt-5 pt-4 border-t">
+              <div className="pt-4 border-t">
                 <div className="text-xs font-medium text-gray-600 mb-2">
                   Registered Voters ({voterRegistry.votedCount} voted /{" "}
                   {voterRegistry.totalRegistered} registered)
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 max-h-40 overflow-y-auto">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 max-h-48 overflow-y-auto">
                   {voterRegistry.voters.map((v) => (
                     <div
                       key={v._id}
                       className="flex items-center justify-between border rounded-lg px-2.5 py-1.5 text-xs">
                       <span className="font-mono text-gray-800 truncate">
-                        {v.voterId}
+                        {v.voterId} — {v.name}
                       </span>
                       <span
-                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-medium ${
+                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-medium shrink-0 ${
                           v.hasVoted
                             ? "bg-green-100 text-green-700"
-                            : "bg-gray-100 text-gray-500"
+                            : v.verificationStatus === "APPROVED"
+                              ? "bg-blue-100 text-blue-700"
+                              : v.verificationStatus === "PENDING_APPROVAL"
+                                ? "bg-amber-100 text-amber-700"
+                                : v.verificationStatus === "REJECTED"
+                                  ? "bg-red-100 text-red-700"
+                                  : "bg-gray-100 text-gray-500"
                         }`}>
-                        {v.hasVoted ? "Voted" : "Pending"}
+                        {v.hasVoted
+                          ? "Voted"
+                          : v.verificationStatus === "APPROVED"
+                            ? "Approved"
+                            : v.verificationStatus === "PENDING_APPROVAL"
+                              ? "Pending"
+                              : v.verificationStatus === "REJECTED"
+                                ? "Rejected"
+                                : "Registered"}
                       </span>
                     </div>
                   ))}

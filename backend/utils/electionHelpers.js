@@ -1,5 +1,18 @@
+import crypto from "crypto";
 import mongoose from "mongoose";
 import Election from "../models/Election.js";
+
+/**
+ * Generates a one-way HMAC-SHA256 receipt hash so ballots cannot be linked back to a voterId.
+ */
+export function hashVoterReceipt(electionId, voterId) {
+  const secret =
+    process.env.BALLOT_SECRET || process.env.ADMIN_KEY || "dev-ballot-secret";
+  return crypto
+    .createHmac("sha256", secret)
+    .update(`${electionId}:${voterId}`)
+    .digest("hex");
+}
 
 /**
  * Validates an ObjectId and fetches the corresponding Election document.

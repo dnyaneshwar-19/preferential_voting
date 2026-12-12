@@ -1,20 +1,31 @@
 import express from "express";
 import {
+  approveAllVoters,
+  approveVoter,
   getDemoBallots,
   getRealBallots,
   getVoters,
+  registerVoter,
+  rejectVoter,
   submitBallot,
   uploadDemoBallots,
   uploadVoters,
   verifyVoter,
 } from "../controllers/ballotController.js";
 import { requireAdmin } from "../middleware/auth.js";
+import { uploadVoterPhoto } from "../middleware/upload.js";
 
 const router = express.Router();
 
-// Admin: REAL mode voter registry
+// Public: Voter self-registration (auto-generates voterId)
+router.post("/:electionId/register", uploadVoterPhoto, registerVoter);
+
+// Admin: REAL mode voter registry & manual approval
 router.post("/:electionId/voters", requireAdmin, uploadVoters);
 router.get("/:electionId/voters", requireAdmin, getVoters);
+router.patch("/:electionId/voters/approve-all", requireAdmin, approveAllVoters);
+router.patch("/:electionId/voters/:voterId/approve", requireAdmin, approveVoter);
+router.patch("/:electionId/voters/:voterId/reject", requireAdmin, rejectVoter);
 
 // Admin: DEMO mode manually provided ballots (demoballots collection)
 router.post("/:electionId/demo-ballots", requireAdmin, uploadDemoBallots);

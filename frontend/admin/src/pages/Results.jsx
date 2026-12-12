@@ -3,8 +3,8 @@ import { useParams, useNavigate } from "react-router-dom";
 import { useEffect, useState, useCallback } from "react";
 import { calculateResult, getResult } from "../api/electionApi";
 
-const VOTER_ORIGIN =
-  import.meta.env.VITE_VOTER_URL || "http://localhost:3000";
+const PUBLIC_ORIGIN =
+  import.meta.env.VITE_VOTER_URL || window.location.origin;
 
 export default function Results() {
   const { id } = useParams();
@@ -91,7 +91,7 @@ export default function Results() {
         <div className="flex justify-between items-center">
           <h1 className="text-2xl font-semibold">{result.title} - Results</h1>
           <a
-            href={`${VOTER_ORIGIN}/result/${id}`}
+            href={`${PUBLIC_ORIGIN}/result/${id}`}
             target="_blank"
             rel="noreferrer"
             className="text-sm px-3 py-2 border rounded-xl hover:bg-gray-50">

@@ -1,17 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { io } from "socket.io-client";
 import {
   AlertCircle,
   Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Lock,
   ShieldCheck,
   Vote,
   X,
 } from "lucide-react";
 import {
+  API_BASE,
   getAssetUrl,
   getPublicElection,
   submitBallot,
@@ -50,6 +53,11 @@ export default function VotePage() {
 
   // Step 1: Voter verification
   const [voterId, setVoterId] = useState("");
+  const [voterPassword, setVoterPassword] = useState("");
+  const [voterName, setVoterName] = useState("");
+  const [voterDob, setVoterDob] = useState("");
+  const [customFields, setCustomFields] = useState({});
+  const [verificationStatus, setVerificationStatus] = useState(""); // "" | "PENDING_APPROVAL" | "APPROVED" | "REJECTED"
   const [verifiedVoterId, setVerifiedVoterId] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [verifyError, setVerifyError] = useState("");
@@ -128,15 +136,23 @@ export default function VotePage() {
     e.preventDefault();
     setVerifyError("");
     const trimmed = voterId.trim();
-    if (!trimmed) {
-      setVerifyError("Please enter your Voter ID.");
+    if (!trimmed || !voterPassword || !voterName.trim() || !voterDob) {
+      setVerifyError("Please fill in Voter ID, Password, Name, and DOB.");
       return;
     }
 
     setVerifying(true);
     try {
-      const res = await verifyVoter(id, trimmed);
+      const res = await verifyVoter(id, {
+        voterId: trimmed,
+        password: voterPassword,
+        name: voterName.trim(),
+        dob: voterDob,
+        customFields,
+        token,
+      });
       setVerifiedVoterId(res.voterId);
+      setVerificationStatus(res.status || "APPROVED");
       const list = res.candidates || candidates;
       setCandidates(list);
       setPreferences(Array(list.length).fill(""));
@@ -147,6 +163,25 @@ export default function VotePage() {
       setVerifying(false);
     }
   };
+
+  useEffect(() => {
+    if (verificationStatus !== "PENDING_APPROVAL" || !verifiedVoterId) return;
+
+    const socket = io(API_BASE, { transports: ["websocket", "polling"] });
+    socket.emit("join_election", id);
+    socket.on("voter_verification_updated", (payload) => {
+      if (
+        String(payload?.electionId) === String(id) &&
+        payload?.voterId === verifiedVoterId
+      ) {
+        setVerificationStatus(payload.status);
+      }
+    });
+
+    return () => {
+      socket.disconnect();
+    };
+  }, [id, verificationStatus, verifiedVoterId]);
 
   const handleSelectRank = (rankIndex, candidateId) => {
     setPreferences((prev) => {
@@ -183,7 +218,7 @@ export default function VotePage() {
     setSubmitError("");
     setSubmitting(true);
     try {
-      const res = await submitBallot(id, verifiedVoterId, preferences);
+      const res = await submitBallot(id, verifiedVoterId, preferences, token);
       setReceipt(res);
       setShowConfirmModal(false);
     } catch (err) {
@@ -367,9 +402,67 @@ export default function VotePage() {
                     value={voterId}
                     onChange={(e) => setVoterId(e.target.value)}
                     placeholder="e.g. V101"
-                    className="w-full mt-2 border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full mt-1.5 border border-gray-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
+
+                <div>
+                  <label className="text-sm font-medium text-gray-700">
+                    Voter Password
+                  </label>
+                  <input
+                    type="password"
+                    value={voterPassword}
+                    onChange={(e) => setVoterPassword(e.target.value)}
+                    placeholder="Enter your voter password"
+                    className="w-full mt-1.5 border border-gray-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-sm font-medium text-gray-700">
+                    Full Name
+                  </label>
+                  <input
+                    type="text"
+                    value={voterName}
+                    onChange={(e) => setVoterName(e.target.value)}
+                    placeholder="As registered by admin"
+                    className="w-full mt-1.5 border border-gray-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-sm font-medium text-gray-700">
+                    Date of Birth
+                  </label>
+                  <input
+                    type="date"
+                    value={voterDob}
+                    onChange={(e) => setVoterDob(e.target.value)}
+                    className="w-full mt-1.5 border border-gray-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+
+                {(election?.requiredVoterFields || []).map((field) => (
+                  <div key={field}>
+                    <label className="text-sm font-medium text-gray-700">
+                      {field}
+                    </label>
+                    <input
+                      type="text"
+                      value={customFields[field] || ""}
+                      onChange={(e) =>
+                        setCustomFields((prev) => ({
+                          ...prev,
+                          [field]: e.target.value,
+                        }))
+                      }
+                      placeholder={`Enter ${field}`}
+                      className="w-full mt-1.5 border border-gray-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                ))}
 
                 {verifyError && (
                   <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl p-3 text-sm flex items-center gap-2">
@@ -382,9 +475,60 @@ export default function VotePage() {
                   type="submit"
                   disabled={verifying}
                   className="w-full py-2.5 bg-indigo-600 text-white rounded-xl font-semibold shadow hover:bg-indigo-700 transition disabled:opacity-50">
-                  {verifying ? "Verifying..." : "Verify & Continue"}
+                  {verifying ? "Verifying..." : "Verify & Request Approval"}
                 </button>
               </form>
+            </div>
+          )}
+
+        {/* WAITING FOR ADMIN APPROVAL */}
+        {!loading &&
+          !loadError &&
+          !receipt &&
+          election?.mode === "REAL" &&
+          election?.status === "ACTIVE" &&
+          verifiedVoterId &&
+          verificationStatus === "PENDING_APPROVAL" && (
+            <div className="bg-white rounded-2xl shadow-sm border border-amber-200 p-8 max-w-lg mx-auto text-center">
+              <Clock className="w-10 h-10 text-amber-500 mx-auto mb-3 animate-pulse" />
+              <h2 className="text-xl font-semibold text-gray-900">
+                Waiting for Admin Approval
+              </h2>
+              <p className="text-sm text-gray-600 mt-2">
+                Your details for <b>{verifiedVoterId}</b> matched. Please wait
+                while the administrator approves your verification request.
+              </p>
+              <p className="text-xs text-gray-400 mt-3">
+                Your ballot will unlock automatically once approved.
+              </p>
+            </div>
+          )}
+
+        {/* REJECTED BY ADMIN */}
+        {!loading &&
+          !loadError &&
+          !receipt &&
+          election?.mode === "REAL" &&
+          election?.status === "ACTIVE" &&
+          verifiedVoterId &&
+          verificationStatus === "REJECTED" && (
+            <div className="bg-white rounded-2xl shadow-sm border border-red-200 p-8 max-w-lg mx-auto text-center">
+              <AlertCircle className="w-10 h-10 text-red-500 mx-auto mb-3" />
+              <h2 className="text-xl font-semibold text-gray-900">
+                Verification Rejected
+              </h2>
+              <p className="text-sm text-red-600 mt-2">
+                The administrator rejected your verification request.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setVerifiedVoterId("");
+                  setVerificationStatus("");
+                }}
+                className="mt-5 px-5 py-2 border rounded-xl text-sm font-medium hover:bg-gray-50">
+                Try Again
+              </button>
             </div>
           )}
 
@@ -394,7 +538,8 @@ export default function VotePage() {
           !receipt &&
           election?.mode === "REAL" &&
           election?.status === "ACTIVE" &&
-          verifiedVoterId && (
+          verifiedVoterId &&
+          verificationStatus === "APPROVED" && (
             <div className="space-y-6">
               {/* Verified Banner */}
               <div className="bg-blue-50 border border-blue-200 text-blue-800 rounded-2xl px-5 py-3.5 flex items-center justify-between flex-wrap gap-2 text-sm">

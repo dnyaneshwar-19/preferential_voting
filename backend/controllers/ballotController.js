@@ -1,25 +1,41 @@
+import bcrypt from "bcryptjs";
+import { v4 as uuidv4 } from "uuid";
 import Candidate from "../models/Candidate.js";
 import Voter from "../models/Voter.js";
 import Ballot from "../models/Ballot.js";
 import DemoBallot from "../models/DemoBallot.js";
 import {
   findElectionOrFail,
+  hashVoterReceipt,
   resolvePreferences,
 } from "../utils/electionHelpers.js";
 
 /**
- * Parses voterIds from either an array or newline/comma/space-delimited text.
+ * Parses bulk voter rows from either structured array or CSV/tab-separated text.
+ * Expected text columns: voterId, name, dob, photo, password, ...requiredVoterFields
  */
-function parseVoterIdList(body) {
-  if (Array.isArray(body.voterIds)) {
-    return body.voterIds.map((id) => String(id).trim()).filter(Boolean);
+function parseVoterInputs(body, requiredFields = []) {
+  if (Array.isArray(body.voters)) {
+    return body.voters;
   }
-  if (typeof body.voterIdsText === "string") {
-    return body.voterIdsText
-      .split(/[\r\n,\s]+/)
-      .map((id) => id.trim())
+
+  if (typeof body.votersText === "string") {
+    const lines = body.votersText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
       .filter(Boolean);
+
+    return lines.map((line) => {
+      const cols = line.split(/[\t,]+/).map((c) => c.trim());
+      const [voterId, name, dob, photo, password, ...rest] = cols;
+      const customFields = {};
+      requiredFields.forEach((field, idx) => {
+        customFields[field] = rest[idx] ?? "";
+      });
+      return { voterId, name, dob, photo, password, customFields };
+    });
   }
+
   return [];
 }
 
@@ -67,7 +83,7 @@ export const uploadVoters = async (req, res) => {
 
     if (election.mode !== "REAL") {
       return res.status(400).json({
-        error: "Voter ID lists are only used in REAL mode elections",
+        error: "Voter lists are only used in REAL mode elections",
       });
     }
 
@@ -77,12 +93,12 @@ export const uploadVoters = async (req, res) => {
         .json({ error: "Cannot add voters to an ENDED election" });
     }
 
-    const rawIds = parseVoterIdList(req.body);
-    const uniqueIds = [...new Set(rawIds)];
+    const requiredFields = election.requiredVoterFields || [];
+    const parsedVoters = parseVoterInputs(req.body, requiredFields);
 
-    if (uniqueIds.length === 0) {
+    if (parsedVoters.length === 0) {
       return res.status(400).json({
-        error: "Provide voterIds (array) or voterIdsText (string)",
+        error: "Provide voters (array) or votersText (CSV/tab-separated rows)",
       });
     }
 
@@ -91,27 +107,72 @@ export const uploadVoters = async (req, res) => {
       .lean();
     const existingSet = new Set(existingDocs.map((v) => v.voterId));
 
-    const newIds = uniqueIds.filter((id) => !existingSet.has(id));
-    if (existingDocs.length + newIds.length > election.maxVoters) {
-      return res.status(400).json({
-        error: `Adding ${newIds.length} voters exceeds maxVoters (${election.maxVoters}). Current: ${existingDocs.length}`,
+    const batchSet = new Set();
+    const toInsert = [];
+    let skippedDuplicates = 0;
+
+    for (let i = 0; i < parsedVoters.length; i++) {
+      const row = parsedVoters[i] || {};
+      const voterId = String(row.voterId || "").trim();
+      const name = String(row.name || "").trim();
+      const dob = String(row.dob || "").trim();
+      const photo = String(row.photo || "").trim();
+      const password = String(row.password || "");
+      const customFields = row.customFields || {};
+
+      if (!voterId || !name || !dob || !photo || !password) {
+        return res.status(400).json({
+          error: `Row #${i + 1}: voterId, name, dob, photo, and password are all required`,
+        });
+      }
+
+      for (const field of requiredFields) {
+        if (!String(customFields[field] || "").trim()) {
+          return res.status(400).json({
+            error: `Row #${i + 1} (${voterId}): required custom field "${field}" is missing`,
+          });
+        }
+      }
+
+      if (existingSet.has(voterId) || batchSet.has(voterId)) {
+        skippedDuplicates++;
+        continue;
+      }
+      batchSet.add(voterId);
+
+      const cleanCustom = {};
+      for (const field of requiredFields) {
+        cleanCustom[field] = String(customFields[field]).trim();
+      }
+
+      const passwordHash = await bcrypt.hash(password, 10);
+      toInsert.push({
+        electionId: election._id,
+        voterId,
+        name,
+        dob,
+        photo,
+        passwordHash,
+        customFields: cleanCustom,
+        verificationStatus: "NOT_REQUESTED",
+        hasVoted: false,
       });
     }
 
-    if (newIds.length > 0) {
-      await Voter.insertMany(
-        newIds.map((voterId) => ({
-          electionId: election._id,
-          voterId,
-          hasVoted: false,
-        })),
-      );
+    if (existingDocs.length + toInsert.length > election.maxVoters) {
+      return res.status(400).json({
+        error: `Adding ${toInsert.length} voters exceeds maxVoters (${election.maxVoters}). Current: ${existingDocs.length}`,
+      });
+    }
+
+    if (toInsert.length > 0) {
+      await Voter.insertMany(toInsert);
     }
 
     res.status(201).json({
-      insertedCount: newIds.length,
-      skippedDuplicates: uniqueIds.length - newIds.length,
-      totalVoters: existingDocs.length + newIds.length,
+      insertedCount: toInsert.length,
+      skippedDuplicates,
+      totalVoters: existingDocs.length + toInsert.length,
     });
   } catch (err) {
     console.error("uploadVoters error:", err);
@@ -126,24 +187,260 @@ export const getVoters = async (req, res) => {
 
     if (election.mode !== "REAL") {
       return res.status(400).json({
-        error: "Voter ID lists are only available in REAL mode elections",
+        error: "Voter lists are only available in REAL mode elections",
       });
     }
 
     const voters = await Voter.find({ electionId: election._id })
+      .select("-passwordHash")
       .sort({ createdAt: 1 })
       .lean();
 
     const votedCount = voters.filter((v) => v.hasVoted).length;
+    const pendingApprovalCount = voters.filter(
+      (v) => v.verificationStatus === "PENDING_APPROVAL",
+    ).length;
 
     res.json({
       totalRegistered: voters.length,
       votedCount,
+      pendingApprovalCount,
       maxVoters: election.maxVoters,
       voters,
     });
   } catch (err) {
     console.error("getVoters error:", err);
+    res.status(500).json({ error: err.message });
+  }
+};
+
+export const approveAllVoters = async (req, res) => {
+  try {
+    const election = await findElectionOrFail(req.params.electionId, res);
+    if (!election) return;
+
+    const pendingVoters = await Voter.find({
+      electionId: election._id,
+      verificationStatus: "PENDING_APPROVAL",
+      hasVoted: false,
+    })
+      .select("voterId")
+      .lean();
+
+    if (pendingVoters.length === 0) {
+      return res.json({ approvedCount: 0 });
+    }
+
+    await Voter.updateMany(
+      {
+        electionId: election._id,
+        verificationStatus: "PENDING_APPROVAL",
+        hasVoted: false,
+      },
+      {
+        $set: {
+          verificationStatus: "APPROVED",
+          verifiedByAdminAt: new Date(),
+        },
+      },
+    );
+
+    const io = req.app.get("io");
+    if (io) {
+      for (const v of pendingVoters) {
+        io.to(`election:${election._id}`).emit("voter_verification_updated", {
+          electionId: String(election._id),
+          voterId: v.voterId,
+          status: "APPROVED",
+        });
+      }
+    }
+
+    res.json({ approvedCount: pendingVoters.length });
+  } catch (err) {
+    console.error("approveAllVoters error:", err);
+    res.status(500).json({ error: err.message });
+  }
+};
+
+export const registerVoter = async (req, res) => {
+  try {
+    const election = await findElectionOrFail(req.params.electionId, res);
+    if (!election) return;
+
+    if (election.mode !== "REAL") {
+      return res.status(400).json({
+        error: "Self-registration is only available for REAL mode elections",
+      });
+    }
+
+    if (election.status === "ENDED") {
+      return res.status(400).json({
+        error: "Registration is closed because the election has ended",
+      });
+    }
+
+    const currentCount = await Voter.countDocuments({
+      electionId: election._id,
+    });
+    if (currentCount >= election.maxVoters) {
+      return res.status(400).json({
+        error: `Voter limit reached (${election.maxVoters})`,
+      });
+    }
+
+    const name = String(req.body.name || "").trim();
+    const dob = String(req.body.dob || "").trim();
+    const password = String(req.body.password || "");
+    const photo = req.file
+      ? `/storage/${req.file.filename}`
+      : String(req.body.photo || "").trim();
+
+    if (!name || !dob || !photo || !password) {
+      return res.status(400).json({
+        error: "name, dob, photo, and password are all required",
+      });
+    }
+
+    if (password.length < 4) {
+      return res.status(400).json({
+        error: "Password must be at least 4 characters",
+      });
+    }
+
+    let rawCustom = req.body.customFields || {};
+    if (typeof rawCustom === "string") {
+      try {
+        rawCustom = JSON.parse(rawCustom);
+      } catch {
+        rawCustom = {};
+      }
+    }
+
+    const cleanCustom = {};
+    for (const field of election.requiredVoterFields || []) {
+      const val = String(rawCustom[field] || "").trim();
+      if (!val) {
+        return res.status(400).json({
+          error: `Required field "${field}" is missing`,
+        });
+      }
+      cleanCustom[field] = val;
+    }
+
+    const voterId = `V-${uuidv4().replace(/-/g, "").slice(0, 6).toUpperCase()}`;
+    const passwordHash = await bcrypt.hash(password, 10);
+
+    const voter = await Voter.create({
+      electionId: election._id,
+      voterId,
+      name,
+      dob,
+      photo,
+      passwordHash,
+      customFields: cleanCustom,
+      verificationStatus: "PENDING_APPROVAL",
+      verificationRequestedAt: new Date(),
+      hasVoted: false,
+    });
+
+    const io = req.app.get("io");
+    if (io) {
+      io.to(`election:${election._id}`).emit("voter_verification_requested", {
+        electionId: String(election._id),
+        voterId: voter.voterId,
+        name: voter.name,
+        dob: voter.dob,
+        photo: voter.photo,
+        customFields: voter.customFields,
+      });
+    }
+
+    res.status(201).json({
+      voterId: voter.voterId,
+      name: voter.name,
+      verificationStatus: voter.verificationStatus,
+    });
+  } catch (err) {
+    console.error("registerVoter error:", err);
+    res.status(500).json({ error: err.message });
+  }
+};
+
+export const approveVoter = async (req, res) => {
+  try {
+    const election = await findElectionOrFail(req.params.electionId, res);
+    if (!election) return;
+
+    const voterId = String(req.params.voterId || "").trim();
+    const voter = await Voter.findOneAndUpdate(
+      { electionId: election._id, voterId, hasVoted: false },
+      {
+        $set: {
+          verificationStatus: "APPROVED",
+          verifiedByAdminAt: new Date(),
+        },
+      },
+      { returnDocument: "after" },
+    ).select("-passwordHash");
+
+    if (!voter) {
+      return res
+        .status(404)
+        .json({ error: "Voter not found or has already voted" });
+    }
+
+    const io = req.app.get("io");
+    if (io) {
+      io.to(`election:${election._id}`).emit("voter_verification_updated", {
+        electionId: String(election._id),
+        voterId,
+        status: "APPROVED",
+      });
+    }
+
+    res.json({ voter });
+  } catch (err) {
+    console.error("approveVoter error:", err);
+    res.status(500).json({ error: err.message });
+  }
+};
+
+export const rejectVoter = async (req, res) => {
+  try {
+    const election = await findElectionOrFail(req.params.electionId, res);
+    if (!election) return;
+
+    const voterId = String(req.params.voterId || "").trim();
+    const voter = await Voter.findOneAndUpdate(
+      { electionId: election._id, voterId, hasVoted: false },
+      {
+        $set: {
+          verificationStatus: "REJECTED",
+          verifiedByAdminAt: new Date(),
+        },
+      },
+      { returnDocument: "after" },
+    ).select("-passwordHash");
+
+    if (!voter) {
+      return res
+        .status(404)
+        .json({ error: "Voter not found or has already voted" });
+    }
+
+    const io = req.app.get("io");
+    if (io) {
+      io.to(`election:${election._id}`).emit("voter_verification_updated", {
+        electionId: String(election._id),
+        voterId,
+        status: "REJECTED",
+      });
+    }
+
+    res.json({ voter });
+  } catch (err) {
+    console.error("rejectVoter error:", err);
     res.status(500).json({ error: err.message });
   }
 };
@@ -299,12 +596,24 @@ export const verifyVoter = async (req, res) => {
       });
     }
 
-    const voterId = String(req.body.voterId || "").trim();
-    if (!voterId) {
-      return res.status(400).json({ error: "voterId is required" });
+    const token = String(req.body.token || req.query.token || "").trim();
+    if (election.votingToken && token !== election.votingToken) {
+      return res.status(403).json({ error: "Invalid or missing voting token" });
     }
 
-    const voter = await Voter.findOne({ electionId: election._id, voterId }).lean();
+    const voterId = String(req.body.voterId || "").trim();
+    const password = String(req.body.password || "");
+    const name = String(req.body.name || "").trim();
+    const dob = String(req.body.dob || "").trim();
+    const customFields = req.body.customFields || {};
+
+    if (!voterId || !password || !name || !dob) {
+      return res.status(400).json({
+        error: "voterId, password, name, and dob are all required",
+      });
+    }
+
+    const voter = await Voter.findOne({ electionId: election._id, voterId });
     if (!voter) {
       return res.status(404).json({
         error: "Voter ID is not registered for this election",
@@ -317,13 +626,69 @@ export const verifyVoter = async (req, res) => {
       });
     }
 
+    const passwordOk = await bcrypt.compare(password, voter.passwordHash);
+    if (!passwordOk) {
+      return res.status(401).json({ error: "Invalid voter password" });
+    }
+
+    if (
+      voter.name.trim().toLowerCase() !== name.toLowerCase() ||
+      voter.dob.trim() !== dob
+    ) {
+      return res.status(401).json({
+        error: "Voter name or date of birth does not match our records",
+      });
+    }
+
+    for (const field of election.requiredVoterFields || []) {
+      const expected = String(voter.customFields?.[field] || "").trim();
+      const provided = String(customFields[field] || "").trim();
+      if (!provided || expected !== provided) {
+        return res.status(401).json({
+          error: `Field "${field}" does not match our records`,
+        });
+      }
+    }
+
     const candidates = await Candidate.find({ electionId: election._id })
       .sort({ createdAt: 1 })
       .lean();
 
-    res.json({
+    if (voter.verificationStatus === "APPROVED") {
+      return res.json({
+        valid: true,
+        status: "APPROVED",
+        voterId: voter.voterId,
+        election: {
+          _id: election._id,
+          title: election.title,
+          status: election.status,
+        },
+        candidates,
+      });
+    }
+
+    voter.verificationStatus = "PENDING_APPROVAL";
+    voter.verificationRequestedAt = new Date();
+    await voter.save();
+
+    const io = req.app.get("io");
+    if (io) {
+      io.to(`election:${election._id}`).emit("voter_verification_requested", {
+        electionId: String(election._id),
+        voterId: voter.voterId,
+        name: voter.name,
+        dob: voter.dob,
+        photo: voter.photo,
+        customFields: voter.customFields,
+      });
+    }
+
+    res.status(202).json({
       valid: true,
+      status: "PENDING_APPROVAL",
       voterId: voter.voterId,
+      message: "Details verified. Waiting for admin approval.",
       election: {
         _id: election._id,
         title: election.title,
@@ -354,6 +719,11 @@ export const submitBallot = async (req, res) => {
       });
     }
 
+    const token = String(req.body.token || req.query.token || "").trim();
+    if (election.votingToken && token !== election.votingToken) {
+      return res.status(403).json({ error: "Invalid or missing voting token" });
+    }
+
     const voterId = String(req.body.voterId || "").trim();
     if (!voterId) {
       return res.status(400).json({ error: "voterId is required" });
@@ -377,11 +747,16 @@ export const submitBallot = async (req, res) => {
       });
     }
 
-    // Atomic check-and-flip to prevent race-condition double voting
+    // Atomic check-and-flip: must be APPROVED and not yet voted
     const lockedVoter = await Voter.findOneAndUpdate(
-      { electionId: election._id, voterId, hasVoted: false },
+      {
+        electionId: election._id,
+        voterId,
+        hasVoted: false,
+        verificationStatus: "APPROVED",
+      },
       { $set: { hasVoted: true, votedAt: new Date() } },
-      { new: true },
+      { returnDocument: "after" },
     );
 
     if (!lockedVoter) {
@@ -395,22 +770,29 @@ export const submitBallot = async (req, res) => {
           error: "Voter ID is not registered for this election",
         });
       }
-      return res.status(409).json({
-        error: "This Voter ID has already voted",
+      if (existingVoter.hasVoted) {
+        return res.status(409).json({
+          error: "This Voter ID has already voted",
+        });
+      }
+      return res.status(403).json({
+        error: `Voter is not approved to vote yet (status: ${existingVoter.verificationStatus})`,
       });
     }
 
     try {
+      const receiptHash = hashVoterReceipt(election._id, voterId);
       const ballot = await Ballot.create({
         electionId: election._id,
-        voterId,
+        receiptHash,
         preferences: resolvedPrefs,
       });
 
       return res.status(201).json({
         message: "Ballot recorded successfully",
         ballotId: ballot._id,
-        voterId: ballot.voterId,
+        voterId: lockedVoter.voterId,
+        receiptHash,
         submittedAt: ballot.createdAt,
         collection: "ballots",
       });

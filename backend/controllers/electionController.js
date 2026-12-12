@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { v4 as uuidv4 } from "uuid";
 import Election from "../models/Election.js";
 import Candidate from "../models/Candidate.js";
@@ -8,6 +9,7 @@ import Round from "../models/Round.js";
 import Result from "../models/Result.js";
 import { findElectionOrFail } from "../utils/electionHelpers.js";
 import { runElectionFromData } from "../utils/runElection.js";
+import { verifyAdminPassword } from "../middleware/auth.js";
 
 /**
  * Helper to gather candidate, voter, and ballot counts for an election.
@@ -33,7 +35,13 @@ async function getElectionStats(election) {
 
 export const createElection = async (req, res) => {
   try {
-    const { title, mode = "REAL", maxVoters } = req.body;
+    const {
+      title,
+      mode = "REAL",
+      maxVoters,
+      category = "",
+      requiredVoterFields = [],
+    } = req.body;
 
     if (!title || !String(title).trim()) {
       return res.status(400).json({ error: "Election title is required" });
@@ -51,12 +59,22 @@ export const createElection = async (req, res) => {
         .json({ error: "maxVoters must be a positive integer" });
     }
 
+    const normalizedFields = Array.isArray(requiredVoterFields)
+      ? [
+          ...new Set(
+            requiredVoterFields.map((f) => String(f).trim()).filter(Boolean),
+          ),
+        ]
+      : [];
+
     const election = await Election.create({
       title: String(title).trim(),
       mode: normalizedMode,
       maxVoters: parsedMaxVoters,
       status: "CREATED",
       votingToken: uuidv4().replace(/-/g, "").slice(0, 12),
+      category: String(category || "").trim(),
+      requiredVoterFields: normalizedFields,
     });
 
     res.status(201).json(election);
@@ -77,13 +95,47 @@ export const listElections = async (req, res) => {
     }
 
     const elections = await Election.find(filter).sort({ createdAt: -1 }).lean();
+    if (elections.length === 0) {
+      return res.json([]);
+    }
 
-    const enriched = await Promise.all(
-      elections.map(async (election) => ({
+    const ids = elections.map((e) => e._id);
+    const groupByElection = (Model) =>
+      Model.aggregate([
+        { $match: { electionId: { $in: ids } } },
+        { $group: { _id: "$electionId", count: { $sum: 1 } } },
+      ]);
+
+    const [candCounts, voterCounts, ballotCounts, demoCounts] = await Promise.all([
+      groupByElection(Candidate),
+      groupByElection(Voter),
+      groupByElection(Ballot),
+      groupByElection(DemoBallot),
+    ]);
+
+    const toMap = (rows) =>
+      new Map(rows.map((r) => [String(r._id), r.count]));
+    const candMap = toMap(candCounts);
+    const voterMap = toMap(voterCounts);
+    const ballotMap = toMap(ballotCounts);
+    const demoMap = toMap(demoCounts);
+
+    const enriched = elections.map((election) => {
+      const key = String(election._id);
+      return {
         ...election,
-        stats: await getElectionStats(election),
-      })),
-    );
+        stats: {
+          candidatesCount: candMap.get(key) || 0,
+          votersRegistered:
+            election.mode === "REAL" ? voterMap.get(key) || 0 : 0,
+          votesCast:
+            election.mode === "DEMO"
+              ? demoMap.get(key) || 0
+              : ballotMap.get(key) || 0,
+          maxVoters: election.maxVoters,
+        },
+      };
+    });
 
     res.json(enriched);
   } catch (err) {
@@ -166,6 +218,36 @@ export const stopElection = async (req, res) => {
   }
 };
 
+export const deleteElection = async (req, res) => {
+  try {
+    const election = await findElectionOrFail(req.params.electionId, res);
+    if (!election) return;
+
+    const password = String(req.body?.password || "");
+    const valid = await verifyAdminPassword(password);
+    if (!valid) {
+      return res.status(403).json({
+        error: "Invalid admin password. Election deletion aborted.",
+      });
+    }
+
+    await Promise.all([
+      Election.deleteOne({ _id: election._id }),
+      Candidate.deleteMany({ electionId: election._id }),
+      Voter.deleteMany({ electionId: election._id }),
+      Ballot.deleteMany({ electionId: election._id }),
+      DemoBallot.deleteMany({ electionId: election._id }),
+      Round.deleteMany({ electionId: election._id }),
+      Result.deleteMany({ electionId: election._id }),
+    ]);
+
+    res.json({ deleted: true, electionId: election._id });
+  } catch (err) {
+    console.error("deleteElection error:", err);
+    res.status(500).json({ error: err.message });
+  }
+};
+
 export const getPublicElection = async (req, res) => {
   try {
     const election = await findElectionOrFail(req.params.electionId, res);
@@ -187,6 +269,8 @@ export const getPublicElection = async (req, res) => {
         mode: election.mode,
         status: election.status,
         maxVoters: election.maxVoters,
+        category: election.category || "",
+        requiredVoterFields: election.requiredVoterFields || [],
       },
       candidates,
     });
@@ -245,6 +329,19 @@ export const calculateResult = async (req, res) => {
       );
     }
 
+    const auditHash = crypto
+      .createHash("sha256")
+      .update(
+        JSON.stringify({
+          electionId: String(election._id),
+          winner: output.winner,
+          isTie: Boolean(output.isTie),
+          totalBallots: ballots.length,
+          rounds: output.rounds,
+        }),
+      )
+      .digest("hex");
+
     await Result.findOneAndUpdate(
       { electionId: election._id },
       {
@@ -255,6 +352,7 @@ export const calculateResult = async (req, res) => {
         tiedCandidates: output.tiedCandidates || [],
         totalBallots: ballots.length,
         totalRounds: output.rounds.length,
+        auditHash,
       },
       { upsert: true, new: true },
     );
@@ -270,6 +368,7 @@ export const calculateResult = async (req, res) => {
       winnerCandidateId: output.winnerCandidateId,
       isTie: Boolean(output.isTie),
       tiedCandidates: output.tiedCandidates || [],
+      auditHash,
       candidates,
       rounds: output.rounds,
     };

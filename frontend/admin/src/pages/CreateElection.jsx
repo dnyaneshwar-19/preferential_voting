@@ -21,8 +21,22 @@ export default function CreateElection() {
   const navigate = useNavigate();
   const [name, setName] = useState("");
   const [voters, setVoters] = useState("");
+  const [category, setCategory] = useState("");
+  const [customFieldInput, setCustomFieldInput] = useState("");
+  const [requiredVoterFields, setRequiredVoterFields] = useState([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+
+  const addCustomField = () => {
+    const trimmed = customFieldInput.trim();
+    if (!trimmed || requiredVoterFields.includes(trimmed)) return;
+    setRequiredVoterFields([...requiredVoterFields, trimmed]);
+    setCustomFieldInput("");
+  };
+
+  const removeCustomField = (field) => {
+    setRequiredVoterFields(requiredVoterFields.filter((f) => f !== field));
+  };
 
   // Add Candidate
   const addCandidateRow = () => {
@@ -77,6 +91,8 @@ export default function CreateElection() {
         title: name.trim(),
         mode,
         maxVoters,
+        category: category.trim(),
+        requiredVoterFields: mode === "REAL" ? requiredVoterFields : [],
       });
 
       for (const candidate of validCandidates) {
@@ -161,6 +177,74 @@ export default function CreateElection() {
               className="w-full mt-2 border rounded-xl p-2"
             />
           </div>
+
+          {/* ELECTION CATEGORY & DYNAMIC VOTER FIELDS (REAL MODE) */}
+          {mode === "REAL" && (
+            <div className="border rounded-xl p-4 space-y-3 bg-gray-50/60">
+              <div>
+                <label className="text-sm font-medium">
+                  Election Category (optional)
+                </label>
+                <input
+                  type="text"
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                  placeholder="e.g. College Council, Political, Society..."
+                  className="w-full mt-1.5 border rounded-xl p-2 bg-white text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="text-sm font-medium">
+                  Custom Required Voter Fields
+                </label>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  Compulsory fields: <b>voterId, name, dob, photo, password</b>.
+                  Add any extra fields required for this election:
+                </p>
+
+                <div className="flex gap-2 mt-2">
+                  <input
+                    type="text"
+                    value={customFieldInput}
+                    onChange={(e) => setCustomFieldInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addCustomField();
+                      }
+                    }}
+                    placeholder="e.g. studentId or aadhaarNumber"
+                    className="flex-1 border rounded-xl p-2 bg-white text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={addCustomField}
+                    className="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm hover:bg-indigo-700">
+                    + Add Field
+                  </button>
+                </div>
+
+                {requiredVoterFields.length > 0 && (
+                  <div className="flex flex-wrap gap-2 mt-3">
+                    {requiredVoterFields.map((field) => (
+                      <span
+                        key={field}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-indigo-100 text-indigo-700">
+                        {field}
+                        <button
+                          type="button"
+                          onClick={() => removeCustomField(field)}
+                          className="text-indigo-500 hover:text-indigo-900">
+                          ✕
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* CANDIDATES */}
           <div>

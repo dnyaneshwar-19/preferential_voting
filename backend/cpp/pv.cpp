@@ -21,6 +21,8 @@ int findCandidateIndex(vector<Candidate>& candidates, string name) {
 }
 
 int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
 
     int numCandidates, numVoters;
 
@@ -137,13 +139,16 @@ int main() {
 
             while (tied.size() > 1) {
                 vector<int> support(numCandidates, 0);
+                vector<bool> isTied(numCandidates, false);
+                for (int cand : tied)
+                    isTied[cand] = true;
 
                 for (int i = 0; i < numVoters; i++) {
                     for (int rank = 0; rank < numCandidates; rank++) {
                         int cand = ballots[i][rank];
                         if (cand >= 0 &&
                             !candidates[cand].eliminated &&
-                            find(tied.begin(), tied.end(), cand) != tied.end()) {
+                            isTied[cand]) {
                             support[cand]++;
                             break;
                         }

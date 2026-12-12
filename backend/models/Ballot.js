@@ -8,7 +8,7 @@ const ballotSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
-    voterId: {
+    receiptHash: {
       type: String,
       required: true,
       trim: true,
@@ -25,6 +25,6 @@ const ballotSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-ballotSchema.index({ electionId: 1, voterId: 1 }, { unique: true });
+ballotSchema.index({ electionId: 1, receiptHash: 1 }, { unique: true });
 
 export default mongoose.model("Ballot", ballotSchema);

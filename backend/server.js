@@ -3,9 +3,12 @@ import express from "express";
 import mongoose from "mongoose";
 import cors from "cors";
 import dotenv from "dotenv";
+import compression from "compression";
+import rateLimit from "express-rate-limit";
 import { Server } from "socket.io";
 
 import Election from "./models/Election.js";
+import adminRoutes from "./routes/adminRoutes.js";
 import electionRoutes from "./routes/electionRoutes.js";
 import candidateRoutes from "./routes/candidateRoutes.js";
 import ballotRoutes from "./routes/ballotRoutes.js";
@@ -18,8 +21,11 @@ const app = express();
 const httpServer = http.createServer(app);
 
 const allowedOrigins = new Set([
-  "http://localhost:5173", // Admin frontend (Vite)
-  "http://localhost:3000", // Voter frontend (CRA)
+  "http://localhost:5173", // Unified Frontend (Vite)
+  "http://localhost:3000", // Legacy CRA fallback
+  ...(process.env.CLIENT_URL
+    ? process.env.CLIENT_URL.split(",").map((s) => s.trim())
+    : []),
 ]);
 
 const corsOriginValidator = (origin, callback) => {
@@ -53,8 +59,20 @@ app.use(
   }),
 );
 
+app.use(compression());
 app.use(express.json());
-app.use("/storage", express.static(STORAGE_DIR));
+app.use("/storage", express.static(STORAGE_DIR, { maxAge: "7d" }));
+
+const voterLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many voting requests, please try again later" },
+});
+app.use("/election/:electionId/register", voterLimiter);
+app.use("/election/:electionId/verify-voter", voterLimiter);
+app.use("/election/:electionId/vote", voterLimiter);
 
 app.get("/health", (_req, res) => {
   res.json({
@@ -64,6 +82,7 @@ app.get("/health", (_req, res) => {
   });
 });
 
+app.use("/admin", adminRoutes);
 app.use("/election", electionRoutes);
 app.use("/election", candidateRoutes);
 app.use("/election", ballotRoutes);

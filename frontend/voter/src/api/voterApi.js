@@ -38,16 +38,16 @@ export const getPublicElection = (electionId, token) => {
   return request(`/election/${electionId}/public${qs}`);
 };
 
-export const verifyVoter = (electionId, voterId) =>
+export const verifyVoter = (electionId, payload) =>
   request(`/election/${electionId}/verify-voter`, {
     method: "POST",
-    body: { voterId },
+    body: payload,
   });
 
-export const submitBallot = (electionId, voterId, preferences) =>
+export const submitBallot = (electionId, voterId, preferences, token) =>
   request(`/election/${electionId}/vote`, {
     method: "POST",
-    body: { voterId, preferences },
+    body: { voterId, preferences, token },
   });
 
 export const getElectionResult = (electionId) =>

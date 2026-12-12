@@ -28,6 +28,15 @@ const electionSchema = new mongoose.Schema(
       unique: true,
       sparse: true,
     },
+    category: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    requiredVoterFields: {
+      type: [String],
+      default: [],
+    },
   },
   { timestamps: true },
 );

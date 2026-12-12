@@ -42,6 +42,7 @@ export const getResult = async (req, res) => {
       tiedCandidates: result.tiedCandidates || [],
       totalBallots: result.totalBallots,
       totalRounds: result.totalRounds,
+      auditHash: result.auditHash || null,
       candidates,
       rounds,
     });
