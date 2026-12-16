@@ -1,5 +1,34 @@
+# Dependencies
 node_modules/
+
+# Environment & Secrets
 .env
+.env.*
+!.env.example
+*.local
+
+# Compiled C++ binaries
 *.exe
+backend/cpp/pv
+backend/cpp/input.txt
+backend/cpp/a.txt
+
+# Figma reference prototype
+figma_design/
+
+
+# Build outputs & caches
 dist/
 build/
+.vite/
+
+# Uploaded user/candidate images
+storage/*
+!storage/.gitkeep
+
+# Logs, OS & Editor files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.vscode/
