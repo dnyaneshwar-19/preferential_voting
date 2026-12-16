@@ -23,8 +23,7 @@ build/
 .vite/
 
 # Uploaded user/candidate images
-storage/*
-!storage/.gitkeep
+storage/
 
 # Logs, OS & Editor files
 *.log
